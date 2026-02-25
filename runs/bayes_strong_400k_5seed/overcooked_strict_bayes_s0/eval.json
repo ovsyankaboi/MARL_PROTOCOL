@@ -1,0 +1,32 @@
+{
+  "belief_mode": "bayes",
+  "belief_loss": "ce",
+  "normal": {
+    "success": 0.3255,
+    "reward_sum": -0.046275999999998894,
+    "acc": 0.585,
+    "belief_entropy": 0.0009474719407335939,
+    "kl_within": 0.005273010070714116,
+    "mi_belief_vs_act": 0.0018798566965327309,
+    "posterior_true": 0.5816919375650228,
+    "time_to_0p9": 1.4902459711620017,
+    "opposite_rate": 0.004268636956564063,
+    "mi_type_vs_act": 0.04430545176611729,
+    "episodes": 2000
+  },
+  "clamp": {
+    "success": 0.2115,
+    "reward_sum": -0.3286139999999988,
+    "acc": 0.501,
+    "belief_entropy": 0.6931471805599454,
+    "kl_within": 0.0,
+    "mi_belief_vs_act": 0.0,
+    "posterior_true": 0.5,
+    "opposite_rate": 0.006983884053695235,
+    "mi_type_vs_act": 0.06186936939319698,
+    "episodes": 2000
+  },
+  "delta_success": 0.11400000000000002,
+  "delta_reward": 0.2823379999999999,
+  "episodes": 2000
+}

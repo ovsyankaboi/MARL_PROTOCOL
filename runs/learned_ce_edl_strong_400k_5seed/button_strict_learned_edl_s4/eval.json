@@ -1,0 +1,31 @@
+{
+  "belief_mode": "learned",
+  "belief_loss": "edl",
+  "normal": {
+    "success": 0.6625,
+    "reward_sum": -0.6292540000000031,
+    "acc": 0.4975,
+    "belief_entropy": 1.326484208004278,
+    "kl_within": 0.00022612914626527576,
+    "mi_belief_vs_act": 0.2052295250507454,
+    "posterior_true": 0.3315667699500918,
+    "opposite_rate": 0.0,
+    "mi_type_vs_act": 0.026302363539776018,
+    "episodes": 2000
+  },
+  "clamp": {
+    "success": 0.6005,
+    "reward_sum": -1.3089590000000053,
+    "acc": 0.2515,
+    "belief_entropy": 1.3862943611198908,
+    "kl_within": 0.0,
+    "mi_belief_vs_act": 0.0,
+    "posterior_true": 0.25,
+    "opposite_rate": 0.0,
+    "mi_type_vs_act": 0.02664477955889486,
+    "episodes": 2000
+  },
+  "delta_success": 0.061999999999999944,
+  "delta_reward": 0.6797050000000022,
+  "episodes": 2000
+}
