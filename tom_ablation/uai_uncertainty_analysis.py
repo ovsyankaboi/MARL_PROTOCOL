@@ -225,6 +225,8 @@ def _eval_with_trace(
                 "episode": ep,
                 "success": success,
                 "reward_sum": ep_reward,
+                "episode_length": int(step_idx),
+                "t_max": int(t_max),
                 "belief_entropy": float(diag.get("belief_entropy", np.nan)),
                 "mi_belief_vs_act": float(diag.get("mi_belief_vs_act", np.nan)),
                 "posterior_true": float(diag.get("posterior_true", np.nan)),
@@ -426,6 +428,82 @@ def _plot_active_sensing_proxy(ep_df: pd.DataFrame, out_png: Path) -> pd.DataFra
     return summary
 
 
+def _plot_reward_vs_episode_axis(
+    ep_df: pd.DataFrame,
+    *,
+    x_col: str,
+    x_label: str,
+    title: str,
+    out_png: Path,
+) -> pd.DataFrame:
+    id_df = ep_df[ep_df["scenario"] == "id"].copy()
+    env_order = ["predator", "button", "overcooked"]
+    mode_order = ["simple", "strict"]
+    method_order = ["Bayes", "CE", "EDL"]
+
+    agg = (
+        id_df.groupby(["env", "mode", "method", x_col], as_index=False)
+        .agg(
+            reward_mean=("reward_sum", "mean"),
+            reward_sem=("reward_sum", "sem"),
+            n=("reward_sum", "count"),
+        )
+        .sort_values(["env", "mode", "method", x_col])
+        .reset_index(drop=True)
+    )
+
+    sns.set_theme(style="whitegrid", context="talk", font="DejaVu Serif")
+    fig, axes = plt.subplots(2, 3, figsize=(16, 9), sharey=True)
+
+    for r, mode in enumerate(mode_order):
+        for c, env in enumerate(env_order):
+            ax = axes[r, c]
+            sub = agg[(agg["mode"] == mode) & (agg["env"] == env)]
+            raw = id_df[(id_df["mode"] == mode) & (id_df["env"] == env)]
+
+            for method in method_order:
+                rsub = raw[raw["method"] == method]
+                if len(rsub):
+                    ax.scatter(
+                        rsub[x_col],
+                        rsub["reward_sum"],
+                        s=14,
+                        alpha=0.15,
+                        color=METHOD_COLOR[method],
+                        edgecolors="none",
+                    )
+
+                msub = sub[sub["method"] == method]
+                if not len(msub):
+                    continue
+                ax.plot(
+                    msub[x_col],
+                    msub["reward_mean"],
+                    color=METHOD_COLOR[method],
+                    linewidth=2.2,
+                    marker="o",
+                    markersize=3.5,
+                    label=method,
+                )
+                if msub["reward_sem"].notna().any():
+                    y1 = msub["reward_mean"] - msub["reward_sem"].fillna(0.0)
+                    y2 = msub["reward_mean"] + msub["reward_sem"].fillna(0.0)
+                    ax.fill_between(msub[x_col], y1, y2, color=METHOD_COLOR[method], alpha=0.12, linewidth=0)
+
+            ax.set_title(f"{ENV_LABEL[env]} / {mode.capitalize()}")
+            ax.set_xlabel(x_label)
+            if c == 0:
+                ax.set_ylabel("Episode reward")
+            if r == 0:
+                ax.legend(loc="best", frameon=True, fontsize=10)
+
+    fig.suptitle(title, y=0.98, fontsize=18)
+    fig.tight_layout()
+    fig.savefig(out_png, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    return agg
+
+
 def _ece_table(step_df: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for scenario in ["id", "ood"]:
@@ -501,8 +579,12 @@ def main() -> None:
     if step_csv.exists() and ep_csv.exists() and (not args.force):
         step_df = pd.read_csv(step_csv)
         ep_df = pd.read_csv(ep_csv)
-        print(f"Loaded cached records: {step_csv} and {ep_csv}")
-    else:
+        if "episode_length" not in ep_df.columns or "t_max" not in ep_df.columns:
+            print("Cached episode CSV is outdated; recomputing to add episode length fields.")
+            args.force = True
+        else:
+            print(f"Loaded cached records: {step_csv} and {ep_csv}")
+    if args.force or (not step_csv.exists()) or (not ep_csv.exists()):
         specs = _discover_specs()
         print(f"Found {len(specs)} checkpoints")
         all_step: List[Dict] = []
@@ -550,13 +632,53 @@ def main() -> None:
     act_csv = OUT_RUN / "active_sensing_proxy.csv"
     act_df.to_csv(act_csv, index=False)
 
+    ep_df["remaining_horizon"] = (ep_df["t_max"] - ep_df["episode_length"]).astype(int)
+
+    len_png = OUT_PLOT / "reward_vs_episode_length_id.png"
+    len_df = _plot_reward_vs_episode_axis(
+        ep_df,
+        x_col="episode_length",
+        x_label="Episode length (steps)",
+        title="Episode reward as a function of episode length (ID)",
+        out_png=len_png,
+    )
+    len_csv = OUT_RUN / "reward_vs_episode_length_id.csv"
+    len_df.to_csv(len_csv, index=False)
+
+    slack_png = OUT_PLOT / "reward_vs_remaining_horizon_id.png"
+    slack_df = _plot_reward_vs_episode_axis(
+        ep_df,
+        x_col="remaining_horizon",
+        x_label="Remaining horizon: t_max - episode_length",
+        title="Episode reward as a function of remaining horizon (ID)",
+        out_png=slack_png,
+    )
+    slack_csv = OUT_RUN / "reward_vs_remaining_horizon_id.csv"
+    slack_df.to_csv(slack_csv, index=False)
+
     # Also keep a compact base-metrics table from cached 2000-episode evals
     base_df = _load_cached_metrics()
     base_csv = OUT_RUN / "base_normal_metrics_2000ep.csv"
     base_df.to_csv(base_csv, index=False)
 
     print("Wrote outputs:")
-    for p in [ece_csv, ood_csv, mi_corr_csv, ent_csv, act_csv, base_csv, rel_png, ood_png, mi_png, ent_png, act_png]:
+    for p in [
+        ece_csv,
+        ood_csv,
+        mi_corr_csv,
+        ent_csv,
+        act_csv,
+        len_csv,
+        slack_csv,
+        base_csv,
+        rel_png,
+        ood_png,
+        mi_png,
+        ent_png,
+        act_png,
+        len_png,
+        slack_png,
+    ]:
         print("-", p)
 
 
